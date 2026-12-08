@@ -24,7 +24,10 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicU64, Ordering},
+};
 
 /// exe 文件名（Windows 补 `.exe` 后缀）。
 fn exe_name(tool: &str) -> String {
@@ -175,6 +178,8 @@ pub fn ensure_vector(name: &str, recipe_args: &[&str]) -> Option<PathBuf> {
     let exe = ffmpeg_exe()?;
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
     std::fs::create_dir_all(&dir).expect("CARGO_TARGET_TMPDIR 建目录");
+    static NEXT_VECTOR: AtomicU64 = AtomicU64::new(0);
+    let serial = NEXT_VECTOR.fetch_add(1, Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -187,7 +192,7 @@ pub fn ensure_vector(name: &str, recipe_args: &[&str]) -> Option<PathBuf> {
         .extension()
         .map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
     let path = dir.join(format!(
-        "ye-waveform-{stem}-{}-{nanos}{ext}",
+        "ye-waveform-{stem}-{}-{nanos}-{serial}{ext}",
         std::process::id()
     ));
     let status = Command::new(&exe)

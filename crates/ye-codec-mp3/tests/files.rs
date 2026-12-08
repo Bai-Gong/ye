@@ -92,6 +92,59 @@ fn ffmpeg_decode(dir: &Path, file: &str) -> Vec<f32> {
         .collect()
 }
 
+fn check_external(dir: &Path, pcm: &[f32], rate: u32, ch: u16, kbps: u32, vbr: bool) {
+    encode(
+        fs::File::create(dir.join("ye.mp3")).unwrap(),
+        pcm,
+        rate,
+        ch,
+        kbps,
+    )
+    .unwrap();
+    let external = ffmpeg_decode(dir, "ye.mp3");
+    let quality = snr(pcm, &external);
+    fs::write(
+        dir.join("source.pcm"),
+        pcm.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let bitrate = format!("{kbps}k");
+    let (mode, value) = if vbr {
+        ("-q:a", "2")
+    } else {
+        ("-b:a", bitrate.as_str())
+    };
+    ffmpeg(
+        dir,
+        &[
+            "-f",
+            "f32le",
+            "-ar",
+            &rate.to_string(),
+            "-ac",
+            &ch.to_string(),
+            "-i",
+            "source.pcm",
+            "-c:a",
+            "libmp3lame",
+            mode,
+            value,
+            "reference.mp3",
+        ],
+    );
+    let external = ffmpeg_decode(dir, "reference.mp3");
+    let read = decode(&fs::read(dir.join("reference.mp3")).unwrap()).unwrap();
+    assert_eq!((read.sample_rate, read.channels), (rate, ch));
+    assert_eq!(read.samples.len(), pcm.len());
+    let agreement = snr(&external, &read.samples);
+    eprintln!(
+        "{rate} Hz × {ch} @ {kbps} kb/s, {} samples/channel, Ye → FFmpeg SNR {quality:.2} dB, FFmpeg → Ye decoder agreement {agreement:.2} dB",
+        pcm.len() / usize::from(ch)
+    );
+    assert!(quality > 18.0, "Ye to FFmpeg SNR {quality}");
+    assert!(agreement > 75.0, "FFmpeg to Ye agreement {agreement}");
+}
+
 #[test]
 #[ignore = "需要 FFmpeg 及 libmp3lame 作独立对拍"]
 fn ffmpeg_interoperability() {
@@ -99,51 +152,67 @@ fn ffmpeg_interoperability() {
         Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("mp3-oracle-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     for (rate, ch, bitrate) in [(44100, 2, 192), (48000, 1, 128), (22050, 1, 64)] {
-        let pcm = tones(rate, ch, rate as usize / 2 + 117);
-        encode(
-            fs::File::create(dir.join("ye.mp3")).unwrap(),
-            &pcm,
+        check_external(
+            &dir,
+            &tones(rate, ch, rate as usize / 2 + 117),
             rate,
             ch,
             bitrate,
-        )
-        .unwrap();
-        let external = ffmpeg_decode(&dir, "ye.mp3");
-        let quality = snr(&pcm, &external);
-        assert!(quality > 18.0, "Ye to FFmpeg SNR {quality}");
-        fs::write(
-            dir.join("source.pcm"),
-            pcm.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<_>>(),
-        )
-        .unwrap();
-        ffmpeg(
+            true,
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "需要 macOS Samantha 语音、FFmpeg 和 libmp3lame"]
+fn ffmpeg_speech_interoperability() {
+    let dir =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("mp3-speech-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let voice=Command::new("say").current_dir(&dir).args(["-v","Samantha","-r","174","-o","speech.aiff","Along the seawall, twelve fishing boats passed slowly. At sunrise, the tide began to rise."]).output().unwrap();
+    assert!(
+        voice.status.success(),
+        "{}",
+        String::from_utf8_lossy(&voice.stderr)
+    );
+    for (rate, ch, bitrate) in [
+        (16000, 1, 48),
+        (32000, 1, 96),
+        (44100, 2, 128),
+        (48000, 2, 192),
+        (48000, 2, 320),
+    ] {
+        let bytes = ffmpeg(
             &dir,
             &[
-                "-f",
-                "f32le",
+                "-i",
+                "speech.aiff",
                 "-ar",
                 &rate.to_string(),
                 "-ac",
-                &ch.to_string(),
-                "-i",
-                "source.pcm",
-                "-c:a",
-                "libmp3lame",
-                "-q:a",
-                "2",
-                "vbr.mp3",
+                "1",
+                "-f",
+                "f32le",
+                "-",
             ],
         );
-        let external = ffmpeg_decode(&dir, "vbr.mp3");
-        let read = decode(&fs::read(dir.join("vbr.mp3")).unwrap()).unwrap();
-        assert_eq!((read.sample_rate, read.channels), (rate, ch));
-        assert_eq!(read.samples.len(), pcm.len());
-        let agreement = snr(&external, &read.samples);
-        assert!(agreement > 75.0, "FFmpeg to Ye agreement {agreement}");
-        eprintln!(
-            "{rate} Hz × {ch}, {} samples/channel, Ye → FFmpeg SNR {quality:.2} dB, FFmpeg → Ye decoder agreement {agreement:.2} dB",
-            pcm.len() / usize::from(ch)
-        );
+        let mono: Vec<_> = bytes
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        assert!(mono.len() > rate as usize);
+        // A quieter, delayed right channel detects channel swaps and silent collapse to mono.
+        let pcm = if ch == 2 {
+            mono.iter()
+                .enumerate()
+                .flat_map(|(i, &s)| [s, i.checked_sub(71).map_or(0.0, |j| mono[j] * 0.39)])
+                .collect()
+        } else {
+            mono
+        };
+        check_external(&dir, &pcm, rate, ch, bitrate, false);
     }
     fs::remove_dir_all(dir).unwrap();
 }

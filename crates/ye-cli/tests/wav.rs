@@ -132,3 +132,114 @@ fn wav_cli_rejects_ambiguous_or_malformed_arguments() {
         Ok(ye_cli::Command::ExportWav { .. })
     ));
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "需要 macOS Samantha 语音与 FFmpeg"]
+fn spoken_audio_matches_reference_across_wav_and_m4a() {
+    let dir = Temp::new();
+    let run = |app: &str, args: &[&str]| {
+        let output = Command::new(app)
+            .args(args)
+            .current_dir(&dir.0)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{app}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    let ffmpeg = |args: &[&str]| {
+        let mut argv = vec!["-nostdin", "-v", "error", "-y"];
+        argv.extend_from_slice(args);
+        run("ffmpeg", &argv)
+    };
+    run(
+        "say",
+        &[
+            "-v",
+            "Samantha",
+            "-r",
+            "174",
+            "-o",
+            "source.aiff",
+            "Along the seawall, twelve fishing boats passed slowly. At sunrise, the tide began to rise.",
+        ],
+    );
+    ffmpeg(&[
+        "-i",
+        "source.aiff",
+        "-ac",
+        "1",
+        "-ar",
+        "48000",
+        "-c:a",
+        "pcm_s16le",
+        "source.wav",
+    ]);
+    ffmpeg(&[
+        "-i",
+        "source.wav",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "reference.m4a",
+    ]);
+    let cli = env!("CARGO_BIN_EXE_ye");
+    run(
+        cli,
+        &["export-wav", "source.wav", "copy.wav", "--format", "s16"],
+    );
+    run(
+        cli,
+        &[
+            "convert",
+            "source.wav",
+            "encoded.m4a",
+            "--no-video",
+            "--audio",
+            "aac:128",
+        ],
+    );
+    run(
+        cli,
+        &[
+            "export-wav",
+            "reference.m4a",
+            "decoded.wav",
+            "--format",
+            "f32",
+        ],
+    );
+    let pcm = |file| {
+        ffmpeg(&["-i", file, "-f", "f32le", "-"])
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .collect::<Vec<_>>()
+    };
+    let source = pcm("source.wav");
+    assert!(source.len() > 48000);
+    assert_eq!(source, pcm("copy.wav"));
+    let compare = |a: &[f32], b: &[f32]| {
+        assert_eq!(a.len(), b.len());
+        let energy: f64 = a.iter().map(|&n| f64::from(n).powi(2)).sum();
+        let error: f64 = a
+            .iter()
+            .zip(b)
+            .map(|(&x, &y)| f64::from(x - y).powi(2))
+            .sum();
+        10.0 * (energy / error).log10()
+    };
+    let encode = compare(&source, &pcm("encoded.m4a"));
+    let reference = pcm("reference.m4a");
+    assert_eq!(reference.len(), source.len());
+    let decode = compare(&reference, &pcm("decoded.wav"));
+    eprintln!(
+        "{} mono samples at 48 kHz; PCM exact, AAC encode SNR {encode:.2} dB, AAC decoder agreement {decode:.2} dB",
+        source.len()
+    );
+    assert!(encode > 20.0 && decode > 50.0);
+}
