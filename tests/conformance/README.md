@@ -157,11 +157,15 @@ bit-exact；逐帧 YUV（vs `ffmpeg -pix_fmt yuv420p -f rawvideo`）为
 
 ### 发布语音的 MP3、M4A 与 WAV 对拍
 
-macOS 上可以用系统 `say` 的 Samantha 音色重建一段英文旁白。下面的用例分别生成参考音频，校验首尾裁切、采样率与声道，并报告编解码两条路径的信噪比。FFmpeg 及其 libmp3lame 编码器仅在测试时使用。
+通过 `YE_SPEECH_FIXTURE` 传入一段可由 FFmpeg 读取的本地语音文件，可在任意平台执行。macOS 上省略该变量时，用系统 `say` 的 Samantha 音色重建一段英文旁白。用例校验首尾裁切、采样率与声道，并报告编解码两条路径的信噪比。FFmpeg 及其 libmp3lame 编码器仅在测试时使用。
 
 ```sh
+export YE_SPEECH_FIXTURE=/absolute/path/to/recording.flac
 cargo test --release -p ye-codec-mp3 --test files ffmpeg_speech_interoperability -- --ignored --nocapture
 cargo test --release -p ye-cli --test wav spoken_audio_matches_reference_across_wav_and_m4a -- --ignored --nocapture
 ```
 
-2026-12-08，FFmpeg 9.0.2、Apple Silicon：5 组 MP3 覆盖 16–48 kHz、48–320 kb/s，立体声右声道单独延迟和衰减。每声道样本数全部一致；冶编码后由 FFmpeg 解码，与源语音比较为 32.42–51.96 dB。FFmpeg 编码后交两端解码，输出间为 128.64–129.39 dB。48 kHz 单声道 M4A 保留 281267 个样本，冶 AAC 编码后与原始语音比较为 26.56 dB，解码参考 AAC 的两端结果间为 62.26 dB。S16 WAV 往返逐样本相等。
+2026-12-08，FFmpeg 9.0.2、Apple Silicon。5 组 MP3 覆盖 16–48 kHz、48–320 kb/s，立体声右声道单独延迟和衰减。
+
+- 合成旁白中，冶编码后由 FFmpeg 解码，与原始语音比较为 32.42–51.96 dB。FFmpeg 编码后交两端解码，输出间为 128.64–129.39 dB。48 kHz 单声道 M4A 保留 281267 个样本，AAC 编码为 26.56 dB，解码参考 AAC 的两端结果间为 62.26 dB。
+- 真人朗读样本 `2277-149896-0000` 中，MP3 编码为 30.80–56.40 dB，解码参考 MP3 的两端结果间为 126.81–129.51 dB。冶输出的 MP3 逐组保留原长度。16 kHz 的 libmp3lame 输出多 15 个样本，冶和 FFmpeg 解码后的长度一致。48 kHz 单声道 M4A 保留 316320 个样本，AAC 编码为 27.58 dB，解码参考 AAC 的两端结果间为 55.76 dB。两份语音的 S16 WAV 往返均逐样本相等。[LibriSpeech 来源](https://openslr.org/12/)

@@ -135,11 +135,18 @@ fn check_external(dir: &Path, pcm: &[f32], rate: u32, ch: u16, kbps: u32, vbr: b
     let external = ffmpeg_decode(dir, "reference.mp3");
     let read = decode(&fs::read(dir.join("reference.mp3")).unwrap()).unwrap();
     assert_eq!((read.sample_rate, read.channels), (rate, ch));
-    assert_eq!(read.samples.len(), pcm.len());
+    let channels = usize::from(ch);
+    let reference_frames = external.len() / channels;
+    let source_frames = pcm.len() / channels;
+    // The external encoder can round its signaled duration at the last MPEG frame.
+    // Both decoders must agree exactly on the resulting file's length.
+    assert!(
+        reference_frames.abs_diff(source_frames) <= if rate >= 32000 { 1152 } else { 576 },
+        "reference encoder duration: {source_frames} → {reference_frames} samples/channel"
+    );
     let agreement = snr(&external, &read.samples);
     eprintln!(
-        "{rate} Hz × {ch} @ {kbps} kb/s, {} samples/channel, Ye → FFmpeg SNR {quality:.2} dB, FFmpeg → Ye decoder agreement {agreement:.2} dB",
-        pcm.len() / usize::from(ch)
+        "{rate} Hz × {ch} @ {kbps} kb/s, {source_frames} source samples/channel, {reference_frames} libmp3lame samples/channel; Ye → FFmpeg SNR {quality:.2} dB, FFmpeg → Ye decoder agreement {agreement:.2} dB"
     );
     assert!(quality > 18.0, "Ye to FFmpeg SNR {quality}");
     assert!(agreement > 75.0, "FFmpeg to Ye agreement {agreement}");
@@ -164,19 +171,37 @@ fn ffmpeg_interoperability() {
     fs::remove_dir_all(dir).unwrap();
 }
 
-#[cfg(target_os = "macos")]
 #[test]
-#[ignore = "需要 macOS Samantha 语音、FFmpeg 和 libmp3lame"]
+#[ignore = "需要 FFmpeg 和 libmp3lame，并通过 YE_SPEECH_FIXTURE 提供语音或使用 macOS Samantha"]
 fn ffmpeg_speech_interoperability() {
     let dir =
         Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("mp3-speech-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    let voice=Command::new("say").current_dir(&dir).args(["-v","Samantha","-r","174","-o","speech.aiff","Along the seawall, twelve fishing boats passed slowly. At sunrise, the tide began to rise."]).output().unwrap();
-    assert!(
-        voice.status.success(),
-        "{}",
-        String::from_utf8_lossy(&voice.stderr)
-    );
+    let input = match std::env::var_os("YE_SPEECH_FIXTURE") {
+        Some(fixture) => {
+            fs::copy(fixture, dir.join("speech.input")).expect("读取语音样本");
+            "speech.input"
+        }
+        #[cfg(target_os = "macos")]
+        None => {
+            let voice = Command::new("say")
+            .current_dir(&dir)
+            .args([
+                "-v", "Samantha", "-r", "174", "-o", "speech.aiff",
+                "Along the seawall, twelve fishing boats passed slowly. At sunrise, the tide began to rise.",
+            ])
+            .output()
+            .unwrap();
+            assert!(
+                voice.status.success(),
+                "{}",
+                String::from_utf8_lossy(&voice.stderr)
+            );
+            "speech.aiff"
+        }
+        #[cfg(not(target_os = "macos"))]
+        None => panic!("请通过 YE_SPEECH_FIXTURE 指定语音样本"),
+    };
     for (rate, ch, bitrate) in [
         (16000, 1, 48),
         (32000, 1, 96),
@@ -188,7 +213,7 @@ fn ffmpeg_speech_interoperability() {
             &dir,
             &[
                 "-i",
-                "speech.aiff",
+                input,
                 "-ar",
                 &rate.to_string(),
                 "-ac",

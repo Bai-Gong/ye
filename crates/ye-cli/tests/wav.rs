@@ -133,9 +133,8 @@ fn wav_cli_rejects_ambiguous_or_malformed_arguments() {
     ));
 }
 
-#[cfg(target_os = "macos")]
 #[test]
-#[ignore = "需要 macOS Samantha 语音与 FFmpeg"]
+#[ignore = "需要 FFmpeg，并通过 YE_SPEECH_FIXTURE 提供语音或使用 macOS Samantha"]
 fn spoken_audio_matches_reference_across_wav_and_m4a() {
     let dir = Temp::new();
     let run = |app: &str, args: &[&str]| {
@@ -156,21 +155,33 @@ fn spoken_audio_matches_reference_across_wav_and_m4a() {
         argv.extend_from_slice(args);
         run("ffmpeg", &argv)
     };
-    run(
-        "say",
-        &[
-            "-v",
-            "Samantha",
-            "-r",
-            "174",
-            "-o",
-            "source.aiff",
-            "Along the seawall, twelve fishing boats passed slowly. At sunrise, the tide began to rise.",
-        ],
-    );
+    let input = match std::env::var_os("YE_SPEECH_FIXTURE") {
+        Some(fixture) => {
+            fs::copy(fixture, dir.0.join("speech.input")).expect("读取语音样本");
+            "speech.input"
+        }
+        #[cfg(target_os = "macos")]
+        None => {
+            run(
+                "say",
+                &[
+                    "-v",
+                    "Samantha",
+                    "-r",
+                    "174",
+                    "-o",
+                    "speech.aiff",
+                    "Along the seawall, twelve fishing boats passed slowly. At sunrise, the tide began to rise.",
+                ],
+            );
+            "speech.aiff"
+        }
+        #[cfg(not(target_os = "macos"))]
+        None => panic!("请通过 YE_SPEECH_FIXTURE 指定语音样本"),
+    };
     ffmpeg(&[
         "-i",
-        "source.aiff",
+        input,
         "-ac",
         "1",
         "-ar",
