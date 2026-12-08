@@ -18,10 +18,13 @@ ye-codec-aac = { path = "../ye-codec-aac", optional = true }
 ye-png = { path = "../ye-png", optional = true }
 
 ye-container-wav = { path = "../ye-container-wav", optional = true }
+ye-codec-mp3 = { path = "../ye-codec-mp3", optional = true }
 ye-codec-pcm = { path = "../ye-codec-pcm", optional = true }
 
 [features]
 default = ["mp4"]
+# Independent Layer III file codec (pure Rust, Apache-2.0).
+mp3 = ["dep:ye-codec-mp3"]
 # PCM WAV import/export; optional and independent of MP4/AAC.
 wav = ["dep:ye-container-wav", "dep:ye-codec-pcm"]
 # 容器：MP4 解封装与封装（ye-container-mp4，含 Demuxer/Muxer trait 接线）。

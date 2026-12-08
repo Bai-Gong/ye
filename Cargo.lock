@@ -3,12 +3,19 @@
 version = 4
 
 [[package]]
+name = "rusty_mp3"
+version = "1.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "30b016f50ad44a82a1f7a5abe8b26f8ba592b4c4c9f433aa4f767aeef445194a"
+
+[[package]]
 name = "ye"
 version = "0.1.0"
 dependencies = [
  "ye-codec",
  "ye-codec-aac",
  "ye-codec-h264",
+ "ye-codec-mp3",
  "ye-codec-pcm",
  "ye-container",
  "ye-container-mp4",
@@ -57,6 +64,13 @@ dependencies = [
  "ye-container-mp4",
  "ye-pixfmt",
  "ye-time",
+]
+
+[[package]]
+name = "ye-codec-mp3"
+version = "0.1.0"
+dependencies = [
+ "rusty_mp3",
 ]
 
 [[package]]

@@ -1180,3 +1180,9 @@ v2、空/重复配置明确拒绝。WAV 由新增可选 `wav` feature 提供，�
 
 范围、精度限制、示例及本轮验证见
 [formats-animation-2026-11-06.md](formats-animation-2026-11-06.md)。
+
+### 独立 MP3 文件（2026-12-08）
+
+启用 `mp3` feature 后，`ye::mp3::decode(bytes)` 返回采样率、声道数和交织排列的 f32 样本。支持 MPEG-1/2/2.5 Layer III 单双声道、固定和可变码率文件。对带 Xing/Info 及受支持编码器延迟标记的文件，按元数据裁去首尾填充。无标记时保留解码出的全部样本。文件内采样率或声道数变化时返回错误。
+
+`ye::mp3::encode(writer, samples, sample_rate, channels, bitrate_kbps)` 按给定的合法固定码率写出 MP3，文件头记录精确播放长度。可写入任意 `std::io::Write`，输入为完整的交织 f32 音频，文件替换由调用方管理。编码核心采用纯 Rust 的 `rusty_mp3` 1.2.5（Apache-2.0），无传递运行时依赖。运行 `cargo test --release -p ye-codec-mp3 -- --include-ignored --nocapture` 可复现与 FFmpeg 的双向对拍。
