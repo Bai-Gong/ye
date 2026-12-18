@@ -120,9 +120,39 @@ impl Resampler {
     }
 }
 
+/// Reverse interleaved PCM in place without exchanging channels.
+/// Reject incomplete frames before changing the buffer.
+pub fn reverse_frames(samples: &mut [f32], channels: usize) -> Result<(), FilterError> {
+    if channels == 0 || !samples.len().is_multiple_of(channels) {
+        return Err(FilterError::InvalidArguments("invalid PCM frame size"));
+    }
+    let frames = samples.len() / channels;
+    for left in 0..frames / 2 {
+        let right = frames - 1 - left;
+        for channel in 0..channels {
+            samples.swap(left * channels + channel, right * channels + channel);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reverse_preserves_channel_order() {
+        let mut pcm = [1., 2., 3., 4., 5., 6.];
+        reverse_frames(&mut pcm, 2).unwrap();
+        assert_eq!(pcm, [5., 6., 3., 4., 1., 2.]);
+        assert!(reverse_frames(&mut pcm, 0).is_err());
+        assert!(reverse_frames(&mut pcm, 4).is_err());
+        assert_eq!(pcm, [5., 6., 3., 4., 1., 2.]);
+        reverse_frames(&mut pcm, 1).unwrap();
+        assert_eq!(pcm, [2., 1., 4., 3., 6., 5.]);
+        reverse_frames(&mut [], 2).unwrap();
+    }
+
     fn run(chunk: usize, rate: u32, out: u32) -> Vec<f32> {
         let input: Vec<_> = (0..4417).map(|n| (n as f32 * 0.01).sin()).collect();
         let mut resampler = Resampler::new(rate, out, 1, 2).unwrap();
