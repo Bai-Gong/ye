@@ -1,4 +1,4 @@
-#include "../src/h264/bits.hpp"
+#include "../src/h264/syntax.hpp"
 #include "check.hpp"
 #include <cstdlib>
 #include <filesystem>
@@ -108,7 +108,7 @@ void corpus() {
   auto dir = std::getenv("YE_AVC_VERIFY_DIR");
   if (!dir)
     return;
-  size_t files = 0, packets = 0;
+  size_t files = 0, packets = 0, slices[3] = {};
   for (auto &path : std::filesystem::directory_iterator(dir)) {
     if (path.path().extension() != ".mp4")
       continue;
@@ -129,11 +129,23 @@ void corpus() {
       auto result = avcc(splitAvcc(packet, c.lengthSize), c.lengthSize);
       CHECK(std::equal(packet.begin(), packet.end(), result.begin(),
                        result.end()));
+      for (auto nal : splitAvcc(packet, c.lengthSize)) {
+        auto nh = NalHeader::parse(nal);
+        if (!nh.vcl())
+          continue;
+        auto rbsp = unescape(nal.subspan(1));
+        Reader reader(rbsp);
+        auto sh = Slice::parse(reader, nh, s, p);
+        CHECK(reader.position() < rbsp.size() * 8);
+        slices[sh.type]++;
+      }
       ++packets;
     }
     files++;
   }
   std::cout << files << " avcC records and " << packets << " packets\n";
+  std::cout << "slices I/P/B " << slices[2] << "/" << slices[0] << "/"
+            << slices[1] << "\n";
   CHECK(files && packets);
 }
 } // namespace
