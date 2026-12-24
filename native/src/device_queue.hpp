@@ -13,6 +13,7 @@ class DeviceQueue {
   size_t cursor = 0;
   Audio source{};
   bool repeat = false;
+  uint64_t streamingFrames = 0;
 
 public:
   std::atomic_bool error = false, stopped = false;
@@ -31,6 +32,42 @@ public:
     source = std::move(data);
     repeat = loop;
   }
+  void beginStream(const Audio &first, uint64_t frames) {
+    auto length = first.frames();
+    expect(length && first.rate >= 7350 && first.rate <= 384000 &&
+               first.channels <= 2 && length <= frames &&
+               frames <= UINT64_MAX / first.channels &&
+               length <= uint64_t(first.rate) * 2,
+           "invalid streaming audio");
+    rate = first.rate;
+    channels = first.channels;
+    streamingFrames = frames;
+    ring.resize(size_t(rate) * channels * 2);
+    append(first.samples);
+  }
+  size_t writableFrames() const noexcept {
+    if (!streamingFrames || error || stopped)
+      return 0;
+    auto produced = head.load(std::memory_order_relaxed);
+    auto pending = produced - tail.load(std::memory_order_acquire);
+    return size_t(std::min<uint64_t>(streamingFrames - produced / channels,
+                                     (ring.size() - pending) / channels));
+  }
+  void append(std::span<const float> samples) {
+    expect(streamingFrames && !samples.empty() &&
+               samples.size() % channels == 0 &&
+               samples.size() / channels <= writableFrames(),
+           "invalid streaming block");
+    expect(std::all_of(samples.begin(), samples.end(),
+                       [](float v) { return std::isfinite(v); }),
+           "invalid streaming sample");
+    auto pos = head.load(std::memory_order_relaxed);
+    auto first = size_t(pos % ring.size());
+    auto n = std::min(samples.size(), ring.size() - first);
+    std::copy_n(samples.data(), n, ring.data() + first);
+    std::copy_n(samples.data() + n, samples.size() - n, ring.data());
+    head.store(pos + samples.size(), std::memory_order_release);
+  }
   void capture(uint32_t hz, uint16_t count) {
     expect(hz >= 7350 && hz <= 384000 && count && count <= 32,
            "invalid capture format");
@@ -40,6 +77,23 @@ public:
     ring.resize(size_t(hz) * count * 3);
   }
   size_t pull(std::span<float> dest) noexcept {
+    if (streamingFrames && !stopped && !error) {
+      auto pos = tail.load(std::memory_order_relaxed);
+      auto count =
+          std::min<size_t>(dest.size() / channels * channels,
+                           size_t(head.load(std::memory_order_acquire) - pos));
+      if (!count) {
+        if (dest.size() >= channels && pos / channels < streamingFrames)
+          error = true;
+        return 0;
+      }
+      auto first = size_t(pos % ring.size());
+      auto n = std::min(count, ring.size() - first);
+      std::copy_n(ring.data() + first, n, dest.data());
+      std::copy_n(ring.data(), count - n, dest.data() + n);
+      tail.store(pos + count, std::memory_order_release);
+      return count;
+    }
     size_t n = 0;
     if (!source.samples.empty() && !input && !stopped) {
       auto count = dest.size() / channels * channels;
@@ -101,6 +155,7 @@ public:
   bool active() const noexcept {
     return !stopped && !error &&
            (input || repeat ||
+            (streamingFrames && frames() < streamingFrames) ||
             (channels && frames() < source.samples.size() / channels));
   }
 };

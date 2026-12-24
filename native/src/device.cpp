@@ -235,6 +235,20 @@ void PcmDevice::play(Audio pcm, bool loop) {
   d->start();
   impl = std::move(d);
 }
+void PcmDevice::beginStream(Audio first, uint64_t totalFrames) {
+  stop();
+  auto d = std::make_unique<Impl>();
+  d->beginStream(first, totalFrames);
+  d->start();
+  impl = std::move(d);
+}
+size_t PcmDevice::writableFrames() const noexcept {
+  return impl ? impl->writableFrames() : 0;
+}
+void PcmDevice::append(std::span<const float> samples) {
+  detail::expect(bool(impl), "no streaming device");
+  impl->append(samples);
+}
 void PcmDevice::record() {
   detail::expect(!active(), "audio device busy");
   stop();

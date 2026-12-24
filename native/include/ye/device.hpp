@@ -14,6 +14,12 @@ public:
   PcmDevice(const PcmDevice &) = delete;
   PcmDevice &operator=(const PcmDevice &) = delete;
   void play(Audio pcm, bool loop = false);
+  // Stream a long timeline through a two-second queue. The first block
+  // seeds the device and counts towards totalFrames. Continue feeding from
+  // the same control thread while there is room. Underrun sets failed().
+  void beginStream(Audio first, uint64_t totalFrames);
+  size_t writableFrames() const noexcept;
+  void append(std::span<const float> interleaved);
   // Request OS microphone permission in the application before calling
   // record().
   void record();

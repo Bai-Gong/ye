@@ -63,4 +63,42 @@ int main() {
   invalid.capture(48000, 1);
   invalid.push(std::array<float, 2>{1, NAN});
   CHECK(invalid.error && invalid.drain().samples.empty());
+  CHECK(!idle.writableFrames());
+  rejects([&] { idle.append(input); });
+  rejects([&] { idle.beginStream({48000, 2, {0, 0}}, 0); });
+  DeviceQueue stream;
+  stream.beginStream({8000, 2, {0, 1}}, uint64_t(n) * 80 + 1);
+  CHECK(stream.writableFrames() == 15999);
+  rejects([&] { stream.append(std::array<float, 2>{0, NAN}); });
+  rejects([&] { stream.append(std::array<float, 1>{0}); });
+  std::atomic<unsigned> sent = 0;
+  std::thread writer([&] {
+    for (unsigned i = 0; i < n; i++) {
+      while (stream.writableFrames() < 80)
+        std::this_thread::yield();
+      auto block = input;
+      block[0] = float(i);
+      stream.append(block);
+      sent.fetch_add(1);
+    }
+  });
+  std::array<float, 2> seed{};
+  CHECK(stream.pull(seed) == 2 && seed[0] == 0 && seed[1] == 1);
+  stream.consumed(seed);
+  for (unsigned i = 0; i < n; i++) {
+    while (sent.load() <= i)
+      std::this_thread::yield();
+    std::array<float, 160> out{};
+    CHECK(stream.pull(out) == out.size());
+    CHECK(out[0] == float(i) && out[159] == 159);
+    stream.consumed(out);
+  }
+  writer.join();
+  CHECK(!stream.pull(seed) && !stream.error && !stream.active() &&
+        stream.writableFrames() == 0);
+  CHECK(stream.frames() == size_t(n) * 80 + 1);
+  DeviceQueue underflow;
+  underflow.beginStream({48000, 1, {0}}, 10);
+  CHECK(underflow.pull(seed) == 1);
+  CHECK(underflow.pull(seed) == 0 && underflow.error && !underflow.active());
 }
