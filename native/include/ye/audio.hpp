@@ -19,6 +19,8 @@ struct WaveInfo {
 };
 WaveInfo inspectWave(ByteView data);
 Audio decodeWave(ByteView data, std::size_t maxSamples = 128 * 1024 * 1024);
+Bytes waveHeader(std::uint32_t rate, std::uint16_t channels,
+                 std::uint64_t frames, Pcm format);
 Bytes encodeWave(const Audio &, Pcm format = Pcm::S16);
 std::vector<float> decodePcm(ByteView data, Pcm format);
 Bytes encodePcm(std::span<const float> samples, Pcm format);

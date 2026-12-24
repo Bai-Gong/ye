@@ -154,28 +154,30 @@ Audio decodeWave(ByteView data, size_t maxSamples) {
   return {info.rate, info.channels,
           decodePcm(data.subspan(info.offset, info.length), info.format)};
 }
-Bytes encodeWave(const Audio &audio, Pcm format) {
-  auto frames = audio.frames();
-  auto stride = audio.channels * (bits(format) / 8);
+Bytes waveHeader(uint32_t rate, uint16_t channels, uint64_t frames,
+                 Pcm format) {
+  require(rate && channels && channels <= 32 && frames <= UINT32_MAX,
+          "invalid WAVE layout");
+  auto stride = channels * (bits(format) / 8);
   bool floating = format == Pcm::F32;
-  bool extensible = audio.channels > 2;
+  bool extensible = channels > 2;
   unsigned header = extensible ? (floating ? 80 : 68) : (floating ? 58 : 44);
-  require(audio.samples.size() <= (UINT32_MAX - header) / (bits(format) / 8) &&
-              uint64_t(audio.rate) * stride <= UINT32_MAX,
+  require(frames * channels <= (UINT32_MAX - header) / (bits(format) / 8) &&
+              uint64_t(rate) * stride <= UINT32_MAX,
           "WAVE too large");
-  auto pcm = encodePcm(audio.samples, format);
+  size_t length = size_t(frames) * stride;
   Bytes out;
-  out.reserve(header + pcm.size() + 1);
+  out.reserve(header);
   auto id = [&](const char *value) { out.insert(out.end(), value, value + 4); };
   id("RIFF");
-  write(out, uint32_t(header - 8 + pcm.size() + (pcm.size() & 1)), 4);
+  write(out, uint32_t(header - 8 + length + (length & 1)), 4);
   id("WAVE");
   id("fmt ");
   write(out, extensible ? 40 : (floating ? 18 : 16), 4);
   write(out, extensible ? 0xfffe : (floating ? 3 : 1), 2);
-  write(out, audio.channels, 2);
-  write(out, audio.rate, 4);
-  write(out, audio.rate * stride, 4);
+  write(out, channels, 2);
+  write(out, rate, 4);
+  write(out, rate * stride, 4);
   write(out, stride, 2);
   write(out, bits(format), 2);
   if (extensible) {
@@ -193,7 +195,12 @@ Bytes encodeWave(const Audio &audio, Pcm format) {
     write(out, uint32_t(frames), 4);
   }
   id("data");
-  write(out, uint32_t(pcm.size()), 4);
+  write(out, uint32_t(length), 4);
+  return out;
+}
+Bytes encodeWave(const Audio &audio, Pcm format) {
+  auto out = waveHeader(audio.rate, audio.channels, audio.frames(), format);
+  auto pcm = encodePcm(audio.samples, format);
   out.insert(out.end(), pcm.begin(), pcm.end());
   if (pcm.size() & 1)
     out.push_back(0);
