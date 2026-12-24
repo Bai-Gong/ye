@@ -179,7 +179,7 @@ struct Quantized {
   }
 };
 BitWriter attempt(const Analysis *analysis, unsigned channels, Bands swb,
-                  int shift) {
+                  int shift, bool midSide) {
   Quantized q[2];
   unsigned high = 0;
   for (unsigned c = 0; c < channels; c++) {
@@ -197,7 +197,7 @@ BitWriter attempt(const Analysis *analysis, unsigned channels, Bands swb,
   if (channels == 2) {
     w.put(1, 1);
     window();
-    w.zero(2);
+    w.put(midSide ? 2 : 0, 2);
   }
   for (unsigned c = 0; c < channels; c++) {
     w.put(unsigned(q[c].gain), 8);
@@ -208,12 +208,12 @@ BitWriter attempt(const Analysis *analysis, unsigned channels, Bands swb,
   return w;
 }
 Bytes frame(const Analysis *analysis, unsigned channels, Bands swb,
-            size_t target) {
+            size_t target, bool midSide) {
   BitWriter best;
   int lo = -100, hi = 255;
   while (lo <= hi) {
     int mid = lo + (hi - lo) / 2;
-    auto w = attempt(analysis, channels, swb, mid);
+    auto w = attempt(analysis, channels, swb, mid, midSide);
     if (w.position() + 3 <= target * 8) {
       best = std::move(w);
       hi = mid - 1;
@@ -261,13 +261,34 @@ Bytes AacEncoder::encode(std::span<const float> input) {
     current[i % channels][i / channels] =
         std::clamp(double(input[i]), -1., 1.) * 65536.;
   }
+  std::array<aac::Spectrum, 2> spectra{};
   for (unsigned c = 0; c < channels; c++)
-    analysis[c].analyzeBands(aac::analyze(previous_[c], current[c]), swb);
+    spectra[c] = aac::analyze(previous_[c], current[c]);
+  // Use a shared M/S mask when it substantially reduces energy in one
+  // channel. This also covers anticorrelated transients and duplicated mono.
+  bool midSide = false;
+  if (channels == 2) {
+    double cross = 0, energy = 0;
+    for (size_t i = 0; i < 1024; i++) {
+      auto l = spectra[0][i], r = spectra[1][i];
+      cross += l * r;
+      energy += l * l + r * r;
+    }
+    midSide = std::abs(cross) > .38 * energy;
+    if (midSide)
+      for (size_t i = 0; i < 1024; i++) {
+        auto l = spectra[0][i], r = spectra[1][i];
+        spectra[0][i] = .5 * (l + r);
+        spectra[1][i] = .5 * (l - r);
+      }
+  }
+  for (unsigned c = 0; c < channels; c++)
+    analysis[c].analyzeBands(spectra[c], swb);
   auto total = uint64_t(kbps_) * 128000 + remainder_;
   // 6144 bits/channel is the per-block limit. Account for ADTS in the budget.
   auto bytes =
       std::clamp<size_t>(total / config_.rate, 16, 768u * channels + 7);
-  auto result = aac::frame(analysis, channels, swb, bytes - 7);
+  auto result = aac::frame(analysis, channels, swb, bytes - 7, midSide);
   previous_ = current;
   remainder_ = total % config_.rate;
   return result;
