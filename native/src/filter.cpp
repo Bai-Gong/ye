@@ -77,7 +77,7 @@ Resampler::Resampler(uint32_t inputRate, uint32_t outputRate,
                      unsigned inputChannels, unsigned outputChannels)
     : inRate(inputRate), outRate(outputRate), inCh(inputChannels),
       outCh(outputChannels) {
-  check(inRate >= 8000 && outRate >= 8000 && inRate <= 384000 &&
+  check(inRate >= 7350 && outRate >= 7350 && inRate <= 384000 &&
             outRate <= 384000 && (inCh == 1 || inCh == 2) &&
             (outCh == 1 || outCh == 2),
         "unsupported streaming format");
@@ -153,7 +153,7 @@ std::vector<float> Resampler::finish() {
 Audio resample(const Audio &a, uint32_t target, size_t budget) {
   auto frames = a.frames();
   validate(a.samples, a.channels);
-  check(frames && a.rate >= 8000 && a.rate <= 384000 && target >= 8000 &&
+  check(frames && a.rate >= 7350 && a.rate <= 384000 && target >= 7350 &&
             target <= 384000,
         "unsupported sample rate");
   double ratio = double(target) / a.rate;

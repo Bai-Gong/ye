@@ -34,7 +34,7 @@ int main() {
   Audio sample{44100, 2, std::vector<float>(4411 * 2)};
   sample.samples[34] = .125f;
   sample.samples[233] = -.125f;
-  for (auto rate : {32000u, 44100u, 48000u, 96000u, 8000u}) {
+  for (auto rate : {32000u, 44100u, 48000u, 96000u, 8000u, 7350u}) {
     auto run = [&](size_t step) {
       Resampler r(44100, rate, 2, 1);
       std::vector<float> dst;
