@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 namespace ye {
+enum class MediaType { Video, Audio, Subtitle, Unknown };
 enum class Pixel {
   Gray8,
   Yuv420p,
