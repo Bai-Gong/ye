@@ -1,0 +1,28 @@
+# Test-only external oracle. Never evaluate commands or URLs in the manifest.
+cmake_minimum_required(VERSION 3.24)
+file(SHA256 "${INPUT}" sha)
+file(WRITE "${DIR}/sha" "${sha}")
+if(NOT KIND MATCHES "^(aac|h264)$")
+    return()
+endif()
+find_program(FFMPEG ffmpeg NO_CMAKE_FIND_ROOT_PATH)
+find_program(FFPROBE ffprobe NO_CMAKE_FIND_ROOT_PATH)
+if(NOT FFMPEG OR NOT FFPROBE)
+    return()
+endif()
+function(reference)
+    execute_process(COMMAND "${FFMPEG}" -v error -nostdin -protocol_whitelist file ${ARGN}
+        COMMAND_ERROR_IS_FATAL ANY TIMEOUT 120)
+endfunction()
+if(KIND STREQUAL "h264")
+    execute_process(COMMAND "${FFPROBE}" -v error -protocol_whitelist file -select_streams v:0
+        -show_entries stream=profile,level,width,height -of default=nw=1 "${INPUT}"
+        OUTPUT_FILE "${DIR}/stream" COMMAND_ERROR_IS_FATAL ANY TIMEOUT 60)
+    reference(-i "${INPUT}" -map 0:v:0 -c:v copy -bsf:v h264_mp4toannexb -f h264 "${DIR}/annexb")
+    reference(-i "${INPUT}" -map 0:v:0 -pix_fmt yuv420p -fps_mode passthrough -f rawvideo "${DIR}/reference")
+else()
+    if(INPUT MATCHES "\\.mp4$")
+        set(raw -ignore_editlist 1 -flags2 +skip_manual)
+    endif()
+    reference(${raw} -i "${INPUT}" -map 0:a:0 -f s16le -c:a pcm_s16le "${DIR}/reference")
+endif()

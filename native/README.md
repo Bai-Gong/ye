@@ -130,3 +130,33 @@ ye export-wav input.mp4 track.wav --stream 1 --format f32
 ```
 
 ye.cli 测试实际可执行文件，包括中文路径、五种 PCM 深度、音频抽取、尺寸与码率解析、退出码、已有文件保护和临时结果清理。CLI 不查找或启动外部编解码程序。
+
+### 一致性测试工具
+
+开启 BUILD_TESTING 会额外构建 `ye-conformance`，这个可执行文件仅用于开发机测试，不会安装。离线 CTest 覆盖清单、容差、样本缺席、集合选错、参数集对齐和摘要行。对照测试使用仓库原有 [清单](../tests/conformance/manifest.toml) 及本机缓存，需要构建时的 CMake、系统 FFmpeg 与 ffprobe。不会执行清单内的命令，也不会联网下载。缓存可用 YE_CONFORMANCE_CACHE 或 --cache 指定。
+
+```sh
+build-native/ye-conformance
+build-native/ye-conformance --set intra
+build-native/ye-conformance --manifest tests/conformance/manifest.toml --cache tests/conformance/.cache --set ip30
+```
+
+保留原有两行摘要与退出码。哈希变化会警告并继续对照，缺样本或缺参考工具会计入 skipped，选错集名返回 2。完整验收还需检查 skipped=0 且 sha_ok=ran，单看退出码不能确认向量版本。pending 另计。YUV 比较先核对 NAL 序列、SPS 属性，再逐帧检查最大绝对误差不超过 1 且完全一致占比至少 999‰。AAC 按完整的 1024 采样帧比较交错 S16，每帧最大绝对误差不超过 4 且误差不超过 1 的占比至少 999‰。原生解码器直接在内存中交付结果，参考文件放在独立临时目录。失败诊断写入缓存下的 native-failures，复测通过后清除对应诊断。旧版 .our.yuv 和 .our.pcm 不参与判定，也不被覆盖。
+
+### Rust 工作区对应关系
+
+全部旧目标在双轨验证期间保留，原生目标可独立构建。下表按使用能力映射，C++ 没有承诺兼容 Rust 类型或第三方注册接口。C++ 客户端直接使用构造函数、只读流索引、回调和异常，不需要注册默认解码器。详细支持范围和限制见前文。
+
+| 旧目标 | C++ 入口 | 调用与验证 |
+|---|---|---|
+| ye-time、ye-pixfmt | time.hpp、frame.hpp | 全部媒体路径，ye.time、ye.frame |
+| ye-codec、ye-container | media.hpp、file.hpp、frame.hpp | 编解码能力表、包、输入探测与显式选轨，ye.media、ye.file |
+| ye-codec-pcm、ye-container-wav | audio.hpp | 乐、剪、锻，ye.audio、ye.media |
+| ye-codec-mp3、ye-codec-aac | mp3.hpp、aac.hpp | 音频读写及视频音轨，ye.mp3、ye.aac |
+| ye-codec-h264 | avc.hpp、h264.hpp | 剪、锻，ye.avc、ye.entropy、ye.blocks、ye.intra、ye.h264、ye.encode |
+| ye-container-mp4 | mp4.hpp | 容器、索引、时间戳与重封装，ye.mp4 |
+| ye-device | device.hpp，独立的 Ye::Device | 乐、剪，ye.device。真实设备需在授权的机器上另测 |
+| ye-filter、ye-png | graph.hpp、filter.hpp、video.hpp、png.hpp | 波形、采样、预览和缩放，ye.filter、ye.video、ye.png |
+| ye | media.hpp、convert.hpp、timeline.hpp | 抽帧、波形、事务、拼接、混音、渲染，ye.media、ye.convert、ye.timeline |
+| ye-cli | cli/main.cpp | 独立命令，ye.cli |
+| tests/conformance | conformance/ | 开发机工具，ye.conformance、ye.manifest 与外部逐帧对照 |
