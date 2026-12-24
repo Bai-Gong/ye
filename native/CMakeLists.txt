@@ -3,7 +3,7 @@ project(Ye VERSION 0.1.0 LANGUAGES CXX)
 include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-add_library(Media STATIC src/time.cpp src/file.cpp src/media.cpp src/frame_grab.cpp src/audio_reader.cpp src/audio.cpp src/frame.cpp src/png.cpp src/video.cpp src/graph.cpp src/filter.cpp src/flac.cpp
+add_library(Media STATIC src/time.cpp src/render.cpp src/convert.cpp src/file.cpp src/media.cpp src/frame_grab.cpp src/audio_reader.cpp src/audio.cpp src/frame.cpp src/png.cpp src/video.cpp src/graph.cpp src/filter.cpp src/flac.cpp
     src/mp3/common.cpp src/mp3/decode.cpp src/mp3/encode.cpp
     src/aac/filterbank.cpp src/aac/transport.cpp src/aac/decode.cpp src/aac/encode.cpp
     src/mp4/movie.cpp src/mp4/reader.cpp src/mp4/writer.cpp
@@ -57,7 +57,7 @@ if(BUILD_TESTING)
     target_link_libraries(test_device PRIVATE Ye::Device Threads::Threads)
     add_test(NAME ye.device COMMAND test_device)
     set_tests_properties(ye.device PROPERTIES TIMEOUT 45)
-    foreach(suite IN ITEMS time file media frame video avc entropy blocks intra h264 encode png audio filter flac mp3 aac mp4 bitstream)
+    foreach(suite IN ITEMS time file media convert frame video avc entropy blocks intra h264 encode png audio filter flac mp3 aac mp4 bitstream)
         add_executable(test_${suite} tests/${suite}.cpp)
         target_link_libraries(test_${suite} PRIVATE Ye::Media)
         add_test(NAME ye.${suite} COMMAND test_${suite})

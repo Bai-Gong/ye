@@ -35,4 +35,6 @@ struct Timestamp {
   Timestamp operator+(Timestamp other) const;
   Timestamp operator-(Timestamp other) const;
 };
+// Compare a+b with c without first rounding into a common time base.
+std::strong_ordering compareSum(Timestamp a, Timestamp b, Timestamp c);
 } // namespace ye

@@ -69,7 +69,7 @@ struct AudioReader::Impl {
     from = to = 0;
   }
   void fill(std::span<float> output, int64_t end, const Job &job) {
-    auto dest = cursor;
+    auto dest = std::max(cursor, info.start.rescale({1, info.rate}).ticks);
     while (dest < end) {
       job.check();
       if (dest >= to) {

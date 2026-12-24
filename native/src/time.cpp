@@ -103,4 +103,26 @@ Timestamp Timestamp::operator+(Timestamp other) const {
 Timestamp Timestamp::operator-(Timestamp other) const {
   return sum(*this, other, -1);
 }
+std::strong_ordering compareSum(Timestamp a, Timestamp b, Timestamp c) {
+  // Reduce each term to whole seconds and a bounded remainder. The
+  // residual denominator needs at most 93 bits even for unrelated clocks.
+  Wide whole = 0, frac = 0;
+  Wide den = Wide(a.base.den()) * b.base.den() * c.base.den();
+  auto add = [&](Timestamp t, int sign) {
+    Wide n = Wide(t.ticks) * t.base.num() * sign, d = t.base.den();
+    whole += n / d;
+    frac += (n % d) * (den / d);
+  };
+  add(a, 1);
+  add(b, 1);
+  add(c, -1);
+  if (whole > 2)
+    return std::strong_ordering::greater;
+  if (whole < -2)
+    return std::strong_ordering::less;
+  auto v = whole * den + frac;
+  return v < 0   ? std::strong_ordering::less
+         : v > 0 ? std::strong_ordering::greater
+                 : std::strong_ordering::equal;
+}
 } // namespace ye

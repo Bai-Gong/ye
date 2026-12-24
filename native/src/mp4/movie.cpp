@@ -113,7 +113,8 @@ Audio decodeMp4Audio(ByteView file, const Mp4Track &t, size_t limit) {
          "invalid MP4 audio length or sample limit exceeded");
   Audio out{config.rate, config.channels,
             std::vector<float>(size_t(frames) * config.channels)};
-  int64_t previous = 0;
+  // Decode AAC priming for overlap but never copy it into an empty edit.
+  int64_t previous = rescale(t.leadIn, t.timescale, config.rate);
   for (size_t i = 0; i < t.samples.size(); i++) {
     auto &s = t.samples[i];
     auto start = rescale(t.presentationTime(i), t.timescale, config.rate);

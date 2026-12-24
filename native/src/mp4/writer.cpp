@@ -212,8 +212,7 @@ void trak(Boxes &w, const Track &t, uint32_t movieRate, bool fragmented) {
       w.u32(uint32_t(t.width) << 16);
       w.u32(uint32_t(t.height) << 16);
     });
-    if (t.mediaStart || t.leadIn ||
-        (!fragmented && duration != t.mediaDuration())) {
+    if (t.mediaStart || t.leadIn || (duration != t.mediaDuration())) {
       w.box("edts", [&] {
         w.box("elst", [&] {
           w.u32(1 << 24);

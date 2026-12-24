@@ -76,6 +76,8 @@ void video() {
     pcm.insert(pcm.end(), a.samples.begin(), a.samples.end());
   }
   CHECK(pcm == decoded.samples);
+  CHECK(std::all_of(pcm.begin(), pcm.begin() + 4800,
+                    [](float v) { return v == 0; }));
   for (int64_t n : {2100, 2400, 0, 10020, 49010, 50400}) {
     audio.seek(n);
     auto part = audio.read(2010);
