@@ -4,7 +4,9 @@ include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 add_library(Media STATIC src/animation.cpp src/timeline.cpp src/compose.cpp src/mix.cpp
-    src/time.cpp src/render.cpp src/convert.cpp src/file.cpp src/media.cpp src/frame_grab.cpp src/audio_reader.cpp src/audio.cpp src/frame.cpp src/png.cpp src/video.cpp src/graph.cpp src/filter.cpp src/flac.cpp
+    src/time.cpp src/render.cpp src/convert.cpp src/file.cpp src/media.cpp
+    src/frame_grab.cpp src/audio_reader.cpp src/audio.cpp src/frame.cpp
+    src/png.cpp src/video.cpp src/graph.cpp src/filter.cpp src/flac.cpp
     src/mp3/common.cpp src/mp3/decode.cpp src/mp3/encode.cpp
     src/aac/filterbank.cpp src/aac/transport.cpp src/aac/decode.cpp src/aac/encode.cpp
     src/mp4/movie.cpp src/mp4/reader.cpp src/mp4/writer.cpp
@@ -64,4 +66,25 @@ if(BUILD_TESTING)
         add_test(NAME ye.${suite} COMMAND test_${suite})
     endforeach()
     target_link_libraries(test_file PRIVATE Threads::Threads)
+endif()
+option(YE_BUILD_CLI "Build and install the Ye command-line tool" ON)
+if(YE_BUILD_CLI)
+    add_executable(ye cli/main.cpp)
+    target_link_libraries(ye PRIVATE Ye::Media)
+    if(MSVC)
+        target_compile_options(ye PRIVATE /utf-8 /W4)
+    else()
+        target_compile_options(ye PRIVATE -Wall -Wextra -Wconversion)
+    endif()
+    if(MINGW)
+        target_link_options(ye PRIVATE -municode)
+    endif()
+    install(TARGETS ye RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(BUILD_TESTING)
+        add_executable(ye_cli_fixture tests/cli_fixture.cpp)
+        target_link_libraries(ye_cli_fixture PRIVATE Ye::Media)
+        add_test(NAME ye.cli COMMAND ${CMAKE_COMMAND}
+            -DYE=$<TARGET_FILE:ye> -DFIXTURE=$<TARGET_FILE:ye_cli_fixture>
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake)
+    endif()
 endif()

@@ -116,3 +116,17 @@ TimelineRenderer 持有决策快照和当前活动层的读取位置。frame 与
 compose 沿用旧版顺序拼接接口的逐段取整规则。每段视频时长分别向上取整到整帧，段内取当前时刻及之前的最近画面，空窗报错。音轨须同采样率与声道数，按原始采样窗口连续累积后统一编码。反复拼接非整帧窗口时可能积累时差。多轨编辑应使用 TimelineRenderer 的全局时间线。
 
 ye.timeline 测试跨层排序、保持与插值的分数帧边界、区间验证、静音空隙、重复定位、混音限幅、异步取消和拼接。设置 YE_TIMELINE_VERIFY_DIR 指向含测试视频 in.mp4 的空闲工作目录，可输出 audio.wav、timeline.rgba、timeline.f32 和 timeline.mp4 用于对照，测试会覆盖这些同名文件。迁移时用旧版渲染同一段 160×96、30000/1001 帧每秒、两层视频与两条 44.1 kHz 音轨的素材。30 帧 RGBA 逐字节一致，96,000 个浮点混音值的最大绝对误差小于 1e-16。
+
+### 命令行
+
+默认同时构建和安装 ye，可用 -DYE_BUILD_CLI=OFF 只安装库。命令沿用原有参数，成功返回 0，运行失败返回 1，用法错误返回 2。进度写入标准错误，SIGINT 或 SIGTERM 会触发协作取消。转换和重封装保留源文件，目标已存在时失败。
+
+```sh
+ye probe input.mov
+ye remux input.mov out.mp4
+ye convert input.mp4 scaled.mp4 --size 1280x720 --vb 3000 --audio copy
+ye convert audio.wav out.m4a --no-video --audio aac:128
+ye export-wav input.mp4 track.wav --stream 1 --format f32
+```
+
+ye.cli 测试实际可执行文件，包括中文路径、五种 PCM 深度、音频抽取、尺寸与码率解析、退出码、已有文件保护和临时结果清理。CLI 不查找或启动外部编解码程序。
