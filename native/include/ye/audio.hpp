@@ -1,10 +1,6 @@
 #pragma once
-#include <cstdint>
-#include <span>
-#include <vector>
+#include "bytes.hpp"
 namespace ye {
-using Bytes = std::vector<std::uint8_t>;
-using ByteView = std::span<const std::uint8_t>;
 enum class Pcm { U8, S16, S24, S32, F32 };
 unsigned bits(Pcm);
 struct Audio {
