@@ -1,0 +1,9 @@
+The MPEG Layer III coefficient and Huffman data in src/mp3/tables.inc
+are adapted from rusty_mp3 1.2.5 by Mata Network, Apache License 2.0.
+https://github.com/Remade-With-Rust/remade_ffmpeg_rs
+crates/rusty_mp3, revision 24bb42ae770c28221bbf94baaa9a5bc9adebd0d4
+
+BaiGong changes: tables converted to C++ constant arrays, with shared
+books indexed by table number. The C++ implementation uses the ISO
+filter-bank and scale-factor conventions of that crate. The native
+library does not link to its Rust implementation.

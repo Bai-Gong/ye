@@ -1,0 +1,10 @@
+@PACKAGE_INIT@
+include("${CMAKE_CURRENT_LIST_DIR}/YeTargets.cmake")
+set_and_check(Ye_NOTICES_DIR "@PACKAGE_CMAKE_INSTALL_DATADIR@/Ye/notices")
+function(ye_deploy_notices target)
+    if(APPLE)
+        install(DIRECTORY "${Ye_NOTICES_DIR}/" DESTINATION "${target}.app/Contents/Resources/Ye-notices")
+    else()
+        install(DIRECTORY "${Ye_NOTICES_DIR}/" DESTINATION "bin/Ye-notices")
+    endif()
+endfunction()
