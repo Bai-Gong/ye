@@ -41,7 +41,7 @@ unsigned bits(Pcm format) {
   return depths.at(unsigned(format));
 }
 size_t Audio::frames() const {
-  require(rate && rate <= INT32_MAX && (channels == 1 || channels == 2) &&
+  require(rate && rate <= INT32_MAX && (channels >= 1 && channels <= 32) &&
               samples.size() % channels == 0,
           "invalid audio layout");
   return samples.size() / channels;
@@ -56,7 +56,7 @@ void Audio::reverse(size_t begin, size_t end) {
   }
 }
 size_t WaveInfo::frames() const {
-  require(channels == 1 || channels == 2, "invalid channels");
+  require(channels >= 1 && channels <= 32, "invalid channels");
   return length / (bits(format) / 8 * channels);
 }
 WaveInfo inspectWave(ByteView data) {
@@ -84,14 +84,16 @@ WaveInfo inspectWave(ByteView data) {
   uint32_t code = le(fmt, 0, 2), channels = le(fmt, 2, 2), rate = le(fmt, 4, 4);
   uint32_t bytesPerSecond = le(fmt, 8, 4), stride = le(fmt, 12, 2),
            depth = le(fmt, 14, 2);
-  require(channels == 1 || channels == 2, "expected mono or stereo");
+  require(channels >= 1 && channels <= 32, "invalid channel count");
   if (fmt.size() > 16)
     require(18 + le(fmt, 16, 2) <= fmt.size(), "invalid fmt extension");
   if (code == 0xfffe) {
     require(fmt.size() >= 40 && le(fmt, 16, 2) >= 22 && le(fmt, 18, 2) == depth,
             "invalid extensible fmt");
     auto mask = le(fmt, 20, 4);
-    require(!mask || mask == (channels == 1 ? 4u : 3u),
+    require(!mask ||
+                (channels <= 2 ? mask == (channels == 1 ? 4u : 3u)
+                               : unsigned(std::popcount(mask)) == channels),
             "unsupported channel layout");
     constexpr uint8_t guid[] = {0, 0, 0,   0, 16, 0,   128,
                                 0, 0, 170, 0, 56, 155, 113};
@@ -156,7 +158,8 @@ Bytes encodeWave(const Audio &audio, Pcm format) {
   auto frames = audio.frames();
   auto stride = audio.channels * (bits(format) / 8);
   bool floating = format == Pcm::F32;
-  unsigned header = floating ? 58 : 44;
+  bool extensible = audio.channels > 2;
+  unsigned header = extensible ? (floating ? 80 : 68) : (floating ? 58 : 44);
   require(audio.samples.size() <= (UINT32_MAX - header) / (bits(format) / 8) &&
               uint64_t(audio.rate) * stride <= UINT32_MAX,
           "WAVE too large");
@@ -168,15 +171,23 @@ Bytes encodeWave(const Audio &audio, Pcm format) {
   write(out, uint32_t(header - 8 + pcm.size() + (pcm.size() & 1)), 4);
   id("WAVE");
   id("fmt ");
-  write(out, floating ? 18 : 16, 4);
-  write(out, floating ? 3 : 1, 2);
+  write(out, extensible ? 40 : (floating ? 18 : 16), 4);
+  write(out, extensible ? 0xfffe : (floating ? 3 : 1), 2);
   write(out, audio.channels, 2);
   write(out, audio.rate, 4);
   write(out, audio.rate * stride, 4);
   write(out, stride, 2);
   write(out, bits(format), 2);
+  if (extensible) {
+    write(out, 22, 2);
+    write(out, bits(format), 2);
+    write(out, 0, 4);
+    write(out, floating ? 3 : 1, 2);
+    out.insert(out.end(), {0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113});
+  }
   if (floating) {
-    write(out, 0, 2);
+    if (!extensible)
+      write(out, 0, 2);
     id("fact");
     write(out, 4, 4);
     write(out, uint32_t(frames), 4);

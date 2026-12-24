@@ -13,6 +13,8 @@ cmake --install build-native
 
 - time.hpp 保留 7,056,000 Hz 公共时钟，跨时基比较不舍入。零分母和溢出以异常报告。
 - frame.hpp 描述 14 种像素格式及交错、平面音频。分配前检查布局和大小。
-- audio.hpp 支持单、双声道 PCM 和 RIFF/WAVE，含受限的 WAVE_FORMAT_EXTENSIBLE。编辑使用交错 float，32 位整数经 float 转换可能损失低位精度。无损直通应复制原始字节。
+- audio.hpp 支持1 至 32 声道 PCM 和 RIFF/WAVE，含受限的 WAVE_FORMAT_EXTENSIBLE。编辑使用交错 float，32 位整数经 float 转换可能损失低位精度。无损直通应复制原始字节。
+
+- filter.hpp 提供逐声道 min/max/RMS 波形、音量、声道转换、整数相位的流式重采样和整段重采样。流式输出帧数向上取整，整段转换按乐的规则四舍五入，边界只用有效样本归一化。
 
 当前 C++ 实现与 Cargo 工程并存。消费者只应切换已经通过样本对照的能力。
