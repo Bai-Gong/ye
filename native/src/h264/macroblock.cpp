@@ -124,27 +124,58 @@ void SliceDecoder::updateQp(Mb &m) {
   lastDelta = delta != 0;
   m.qp = qp = (qp + delta + 52) % 52;
 }
-} // namespace ye::avc
-namespace ye::avc {
+
 unsigned SliceDecoder::decode(size_t endBits) {
-  expect(header.type == Slice::I, "H264: expected I slice");
-  unsigned index = header.first;
+  unsigned index = header.first, skip = 0;
+  bool readRun = true;
   for (;;) {
     expect(index < pic.blocks.size(), "H264: macroblock exceeds picture");
     auto &mb = pic.blocks[index];
     expect(!mb.slice, "H264: overlapping macroblocks");
     mb.slice = number;
     Neighbors neighbors(pic, index, number);
-    auto type = intraType(neighbors, 3);
-    if (type == 25)
+    if (header.type != Slice::I) {
+      if (cabac) {
+        unsigned inc = unsigned(neighbors.left && !neighbors.left->skip) +
+                       (neighbors.above && !neighbors.above->skip);
+        mb.skip = cabac->bin((header.type == Slice::P ? 11u : 24u) + inc);
+      } else {
+        if (readRun)
+          skip = r.ue(unsigned(pic.blocks.size()) - index);
+        mb.skip = skip != 0;
+        if (skip)
+          --skip;
+        readRun = !mb.skip;
+      }
+    }
+    unsigned offset = header.type == Slice::I   ? 0
+                      : header.type == Slice::P ? 5
+                                                : 23;
+    unsigned type = mb.skip ? 0 : macroblockType(neighbors);
+    if (mb.skip) {
+      inter(mb, index, neighbors, 0);
+      mb.qp = qp;
+      lastDelta = false;
+    } else if (type == offset + 25)
       pcm(mb, index);
     else {
-      intraModes(mb, neighbors, type);
+      bool allow8 = false;
+      if (type >= offset)
+        intraModes(mb, neighbors, type - offset);
+      else
+        allow8 = inter(mb, index, neighbors, type);
       readPattern(mb, neighbors);
+      if (allow8 && pps.transform8 && (mb.cbp & 15)) {
+        unsigned inc = unsigned(neighbors.left && neighbors.left->tx8) +
+                       (neighbors.above && neighbors.above->tx8);
+        mb.tx8 = cabac ? cabac->bin(399 + inc) : r.bit();
+      }
       updateQp(mb);
-      Residual values;
-      residual(mb, neighbors, values);
-      reconstruct(mb, index, neighbors, values);
+      if (mb.intra || mb.cbp) {
+        Residual values;
+        residual(mb, neighbors, values);
+        reconstruct(mb, index, neighbors, values);
+      }
     }
     ++index;
     ++pic.decoded;
@@ -153,7 +184,7 @@ unsigned SliceDecoder::decode(size_t endBits) {
         break;
     } else {
       expect(r.position() <= endBits, "H264: CAVLC slice overflow");
-      if (r.position() == endBits)
+      if (!skip && r.position() == endBits)
         break;
     }
   }

@@ -80,6 +80,8 @@ struct SliceDecoder {
   SliceDecoder(Picture &, const Sps &, const Pps &, const Slice &, Reader &,
                const Lists &);
   unsigned decode(size_t endBits);
+  unsigned macroblockType(const Neighbors &);
+  bool inter(Mb &, unsigned, const Neighbors &, unsigned type);
   unsigned intraType(const Neighbors &, unsigned ctx);
   void intraModes(Mb &, const Neighbors &, unsigned type);
   void pcm(Mb &, unsigned index);
