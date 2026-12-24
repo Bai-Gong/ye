@@ -3,7 +3,7 @@ project(Ye VERSION 0.1.0 LANGUAGES CXX)
 include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-add_library(Media STATIC src/time.cpp src/audio.cpp src/frame.cpp src/filter.cpp)
+add_library(Media STATIC src/time.cpp src/audio.cpp src/frame.cpp src/filter.cpp src/flac.cpp)
 add_library(Ye::Media ALIAS Media)
 target_include_directories(Media PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -25,7 +25,7 @@ install(EXPORT YeTargets NAMESPACE Ye:: FILE YeConfig.cmake DESTINATION ${packag
 write_basic_package_version_file(YeConfigVersion.cmake COMPATIBILITY SameMinorVersion)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/YeConfigVersion.cmake" DESTINATION ${package_dir})
 if(BUILD_TESTING)
-    foreach(suite IN ITEMS time frame audio filter)
+    foreach(suite IN ITEMS time frame audio filter flac)
         add_executable(test_${suite} tests/${suite}.cpp)
         target_link_libraries(test_${suite} PRIVATE Ye::Media)
         add_test(NAME ye.${suite} COMMAND test_${suite})
