@@ -1,14 +1,10 @@
+#include "clock.hpp"
 #include <limits>
 #include <numeric>
 #include <stdexcept>
 #include <ye/time.hpp>
-#ifdef __SIZEOF_INT128__
-using Wide = __int128;
-#else
-#include <boost/multiprecision/cpp_int.hpp>
-using Wide = boost::multiprecision::int128_t;
-#endif
 namespace ye {
+using detail::Wide;
 using I = std::int64_t;
 namespace {
 template <class T> T narrow(Wide value) {

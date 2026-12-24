@@ -32,7 +32,8 @@ class VideoSampler {
   bool drained = false;
 
 public:
-  VideoSampler(Media input, StreamIndex index, Timestamp begin, Timestamp end);
+  VideoSampler(Media input, StreamIndex index, Timestamp begin, Timestamp end,
+               std::optional<Timestamp> seek = {});
   const Image *at(Timestamp time, Timestamp offset, bool holdFirst,
                   const Job &job);
 };

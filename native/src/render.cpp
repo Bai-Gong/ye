@@ -2,10 +2,10 @@
 #include <numeric>
 namespace ye::detail {
 VideoSampler::VideoSampler(Media source, StreamIndex index, Timestamp lo,
-                           Timestamp hi)
+                           Timestamp hi, std::optional<Timestamp> seek)
     : reader(std::move(source), index), begin(lo), end(hi) {
   expect(begin < end, "empty source window");
-  reader.seek(lo);
+  reader.seek(seek.value_or(lo));
 }
 const Image *VideoSampler::at(Timestamp time, Timestamp offset, bool holdFirst,
                               const Job &job) {

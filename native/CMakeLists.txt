@@ -3,7 +3,8 @@ project(Ye VERSION 0.1.0 LANGUAGES CXX)
 include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-add_library(Media STATIC src/time.cpp src/render.cpp src/convert.cpp src/file.cpp src/media.cpp src/frame_grab.cpp src/audio_reader.cpp src/audio.cpp src/frame.cpp src/png.cpp src/video.cpp src/graph.cpp src/filter.cpp src/flac.cpp
+add_library(Media STATIC src/animation.cpp src/timeline.cpp src/compose.cpp src/mix.cpp
+    src/time.cpp src/render.cpp src/convert.cpp src/file.cpp src/media.cpp src/frame_grab.cpp src/audio_reader.cpp src/audio.cpp src/frame.cpp src/png.cpp src/video.cpp src/graph.cpp src/filter.cpp src/flac.cpp
     src/mp3/common.cpp src/mp3/decode.cpp src/mp3/encode.cpp
     src/aac/filterbank.cpp src/aac/transport.cpp src/aac/decode.cpp src/aac/encode.cpp
     src/mp4/movie.cpp src/mp4/reader.cpp src/mp4/writer.cpp
@@ -14,7 +15,7 @@ add_library(Media STATIC src/time.cpp src/render.cpp src/convert.cpp src/file.cp
     src/h264/encoder.cpp src/h264/encode_block.cpp src/h264/encode_syntax.cpp)
 add_library(Ye::Media ALIAS Media)
 if(NOT MSVC)
-    set_source_files_properties(src/video.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+    set_source_files_properties(src/video.cpp src/animation.cpp src/mix.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
 add_library(Device STATIC src/device.cpp)
 add_library(Ye::Device ALIAS Device)
@@ -57,7 +58,7 @@ if(BUILD_TESTING)
     target_link_libraries(test_device PRIVATE Ye::Device Threads::Threads)
     add_test(NAME ye.device COMMAND test_device)
     set_tests_properties(ye.device PROPERTIES TIMEOUT 45)
-    foreach(suite IN ITEMS time file media convert frame video avc entropy blocks intra h264 encode png audio filter flac mp3 aac mp4 bitstream)
+    foreach(suite IN ITEMS time file media convert timeline frame video avc entropy blocks intra h264 encode png audio filter flac mp3 aac mp4 bitstream)
         add_executable(test_${suite} tests/${suite}.cpp)
         target_link_libraries(test_${suite} PRIVATE Ye::Media)
         add_test(NAME ye.${suite} COMMAND test_${suite})
