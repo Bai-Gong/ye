@@ -4,7 +4,8 @@ include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 add_library(Media STATIC src/time.cpp src/audio.cpp src/frame.cpp src/filter.cpp src/flac.cpp
-    src/mp3/common.cpp src/mp3/decode.cpp src/mp3/encode.cpp)
+    src/mp3/common.cpp src/mp3/decode.cpp src/mp3/encode.cpp
+    src/aac/filterbank.cpp src/aac/transport.cpp src/aac/decode.cpp src/aac/encode.cpp)
 add_library(Ye::Media ALIAS Media)
 target_include_directories(Media PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -29,7 +30,7 @@ configure_package_config_file(cmake/YeConfig.cmake.in "${CMAKE_CURRENT_BINARY_DI
 write_basic_package_version_file(YeConfigVersion.cmake COMPATIBILITY SameMinorVersion)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/YeConfig.cmake" "${CMAKE_CURRENT_BINARY_DIR}/YeConfigVersion.cmake" DESTINATION ${package_dir})
 if(BUILD_TESTING)
-    foreach(suite IN ITEMS time frame audio filter flac mp3 bitstream)
+    foreach(suite IN ITEMS time frame audio filter flac mp3 aac bitstream)
         add_executable(test_${suite} tests/${suite}.cpp)
         target_link_libraries(test_${suite} PRIVATE Ye::Media)
         add_test(NAME ye.${suite} COMMAND test_${suite})
